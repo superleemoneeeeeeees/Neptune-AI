@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1020">
+  <title>Neptune AI — Search</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg:#0b1020; --panel:#151e32; --deep:#0e1729;
+      --text:#f4f7ff; --muted:#9aa9c2; --accent:#55c7ff;
+      --purple:#8b7cff; --border:#293750; --good:#58d69a;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;padding:40px 18px;background:radial-gradient(ellipse at top,#172849 0%,var(--bg) 58%);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6}
+    .wrap{width:min(900px,100%);margin:auto}
+    header{margin-bottom:28px}
+    .brand{display:flex;align-items:center;gap:10px;margin-bottom:18px;color:var(--accent);font-size:.9rem;font-weight:850;letter-spacing:.2em}
+    .mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid #4a8ec0;border-radius:10px;background:linear-gradient(135deg,#1d557c,#51478d);color:white;letter-spacing:0}
+    h1{margin:0 0 8px;font-size:clamp(1.9rem,5vw,2.6rem);line-height:1.15}
+    .subtitle,.muted{color:var(--muted)}
+    .panel{padding:24px;border:1px solid var(--border);border-radius:18px;background:rgba(21,30,50,.95);box-shadow:0 18px 55px #0003}
+    label{display:block;margin-bottom:9px;font-weight:700}
+    .search-row{display:flex;gap:10px}
+    input{flex:1;min-width:0;padding:13px 15px;border:1px solid var(--border);border-radius:11px;outline:none;background:var(--deep);color:var(--text);font:inherit}
+    input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #55c7ff20}
+    button{border:0;border-radius:10px;padding:12px 17px;background:linear-gradient(100deg,var(--accent),#8c9aff);color:#071321;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
+    button.secondary{border:1px solid var(--border);background:transparent;color:var(--text)}
+    button:disabled{opacity:.55;cursor:wait}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .status{min-height:1.5em;margin:13px 2px 0;color:var(--muted);font-size:.92rem}
+    .section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:25px 2px 10px}
+    .section-head h2{margin:0;font-size:1.15rem}
+    #summaryPanel{display:none;margin-top:18px;padding:18px 20px;border:1px solid var(--border);border-radius:14px;background:#101b30}
+    #summaryPanel h2{margin:0 0 8px;color:var(--accent);font-size:1.08rem}
+    #summaryText{margin:0}
+    #results{display:grid;gap:12px}
+    .repo{padding:18px;border:1px solid var(--border);border-radius:14px;background:rgba(14,23,41,.85)}
+    .repo h3{margin:0 0 5px;font-size:1.08rem;overflow-wrap:anywhere}
+    a{color:var(--accent);text-decoration:none}
+    a:hover{text-decoration:underline}
+    .description{margin:7px 0 12px;color:#dce5f5}
+    .meta{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:.88rem}
+    .topics{display:flex;gap:6px;flex-wrap:wrap;margin-top:11px}
+    .topic{padding:2px 8px;border:1px solid #354765;border-radius:999px;color:#b9c9e2;font-size:.78rem}
+    .empty{padding:22px;border:1px dashed var(--border);border-radius:12px;color:var(--muted);text-align:center}
+    .note{margin:14px 2px 0;color:var(--muted);font-size:.85rem}
+    @media(max-width:650px){body{padding:26px 13px}.panel{padding:17px}.search-row{flex-direction:column}.search-row button{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand"><span class="mark">N</span> NEPTUNE AI</div>
+      <h1>Search the web</h1>
+      <p class="subtitle">Search public GitHub repositories here, or open Google results for a broader web search.</p>
+    </header>
+
+    <section class="panel">
+      <form id="searchForm">
+        <label for="query">What are you looking for?</label>
+        <div class="search-row">
+          <input id="query" type="search" placeholder="Try Sonic 3 A.I.R. mods, game engines, extensions..." autocomplete="off" required>
+          <button id="githubBtn" type="submit">Search GitHub</button>
+        </div>
+        <div class="actions">
+          <button id="googleBtn" class="secondary" type="button">Search Google</button>
+          <button id="clearBtn" class="secondary" type="button">Clear results</button>
+        </div>
+      </form>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <div id="summaryPanel">
+        <h2>Search summary</h2>
+        <p id="summaryText"></p>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <h2 id="resultsHeading">GitHub results</h2>
+      <span id="resultCount" class="muted"></span>
+    </div>
+    <section id="results" aria-live="polite">
+      <div class="empty">Enter a search above to find public GitHub repositories.</div>
+    </section>
+    <p class="note">Google searches open on Google. GitHub results are loaded from GitHub's public repository search API; results and summaries are based on repository information, not user reviews.</p>
+  </main>
+
+  <script>
+    const form = document.getElementById('searchForm');
+    const queryInput = document.getElementById('query');
+    const githubBtn = document.getElementById('githubBtn');
+    const googleBtn = document.getElementById('googleBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const statusEl = document.getElementById('status');
+    const resultsEl = document.getElementById('results');
+    const summaryPanel = document.getElementById('summaryPanel');
+    const summaryText = document.getElementById('summaryText');
+    const heading = document.getElementById('resultsHeading');
+    const countEl = document.getElementById('resultCount');
+
+    function makeElement(tag, className, text) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text !== undefined) el.textContent = text;
+      return el;
+    }
+
+    function renderRepositories(repositories, query) {
+      resultsEl.replaceChildren();
+      countEl.textContent = repositories.length + ' shown';
+
+      if (!repositories.length) {
+        resultsEl.appendChild(makeElement('div', 'empty', 'No public repositories matched that search. Try different keywords.'));
+        summaryPanel.style.display = 'none';
+        return;
+      }
+
+      const languages = {};
+      let stars = 0;
+      repositories.forEach(repo => {
+        stars += repo.stargazers_count || 0;
+        if (repo.language) languages[repo.language] = (languages[repo.language] || 0) + 1;
+
+        const card = makeElement('article', 'repo');
+        const title = makeElement('h3');
+        const link = makeElement('a', '', repo.full_name);
+        link.href = repo.html_url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        title.appendChild(link);
+        card.appendChild(title);
+
+        card.appendChild(makeElement('p', 'description',
+          repo.description || 'No description provided by the repository owner.'));
+
+        const meta = makeElement('div', 'meta');
+        meta.append(
+          makeElement('span', '', '★ ' + (repo.stargazers_count || 0).toLocaleString() + ' stars'),
+          makeElement('span', '', '⑂ ' + (repo.forks_count || 0).toLocaleString() + ' forks'),
+          makeElement('span', '', repo.language || 'Language not specified')
+        );
+        card.appendChild(meta);
+
+        if (Array.isArray(repo.topics) && repo.topics.length) {
+          const topics = makeElement('div', 'topics');
+          repo.topics.slice(0, 6).forEach(topic => topics.appendChild(makeElement('span', 'topic', topic)));
+          card.appendChild(topics);
+        }
+        resultsEl.appendChild(card);
+      });
+
+      const topLanguages = Object.entries(languages).sort((a,b) => b[1]-a[1]).slice(0,3);
+      const languageText = topLanguages.length
+        ? ' Common languages in these results: ' + topLanguages.map(([name, amount]) => name + ' (' + amount + ')').join(', ') + '.'
+        : '';
+      summaryText.textContent =
+        'GitHub returned ' + repositories.length + ' public repositories for “' + query +
+        '”. Together, the results have ' + stars.toLocaleString() + ' stars.' + languageText +
+        ' Open a repository to inspect its code, README, issues, and release history.';
+      summaryPanel.style.display = 'block';
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const query = queryInput.value.trim();
+      if (!query) return;
+
+      githubBtn.disabled = true;
+      statusEl.textContent = 'Searching GitHub public repositories…';
+      heading.textContent = 'GitHub results';
+      countEl.textContent = '';
+      summaryPanel.style.display = 'none';
+      resultsEl.replaceChildren();
+
+      try {
+        const url = 'https://api.github.com/search/repositories?q=' +
+          encodeURIComponent(query + ' in:name,description,readme') +
+          '&sort=stars&order=desc&per_page=10';
+        const response = await fetch(url, {
+          headers: { 'Accept': 'application/vnd.github+json' }
+        });
+
+        if (response.status === 403 || response.status === 429) {
+          throw new Error('GitHub search rate limit reached. Wait a little and try again, or use Search Google.');
+        }
+        if (!response.ok) throw new Error('GitHub returned an error (' + response.status + ').');
+        const data = await response.json();
+        renderRepositories(data.items || [], query);
+        statusEl.textContent = 'Search complete. Results are live public GitHub repository data.';
+      } catch (error) {
+        resultsEl.replaceChildren(makeElement('div', 'empty', error.message || 'Could not reach GitHub. Check your connection and try again.'));
+        statusEl.textContent = 'Search did not complete.';
+        countEl.textContent = '';
+      } finally {
+        githubBtn.disabled = false;
+      }
+    });
+
+    googleBtn.addEventListener('click', () => {
+      const query = queryInput.value.trim();
+      if (!query) {
+        statusEl.textContent = 'Enter a search term first.';
+        queryInput.focus();
+        return;
+      }
+      const url = 'https://www.google.com/search?q=' + encodeURIComponent(query);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      statusEl.textContent = 'Opened Google search results in a new tab.';
+    });
+
+    clearBtn.addEventListener('click', () => {
+      queryInput.value = '';
+      resultsEl.replaceChildren(makeElement('div', 'empty', 'Enter a search above to find public GitHub repositories.'));
+      summaryPanel.style.display = 'none';
+      statusEl.textContent = '';
+      countEl.textContent = '';
+      queryInput.focus();
+    });
+  </script>
+</body>
+</html>
